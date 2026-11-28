@@ -1,25 +1,24 @@
 import os
 import json
 from dotenv import load_dotenv
-from openai import OpenAI
+from google import genai
 
-# Load environment variables (.env file)
 load_dotenv()
 
 class AITestGenerator:
     def __init__(self, api_key=None):
-        self.api_key = api_key or os.getenv("OPENAI_API_KEY")
+        self.api_key = api_key or os.getenv("GEMINI_API_KEY")
         if not self.api_key:
-            print("Warning: OPENAI_API_KEY is missing. Please add it to your .env file.")
+            print("Warning: GEMINI_API_KEY is missing. Please add it to your .env file.")
         else:
-            self.client = OpenAI(api_key=self.api_key)
+            self.client = genai.Client(api_key=self.api_key)
 
     def generate_test_cases(self, requirement_text: str):
         """
         Generates functional, negative, and edge-case test scenarios from software requirements.
         """
         if not self.api_key:
-            return {"error": "API Key missing. Please configure OPENAI_API_KEY."}
+            return {"error": "API Key missing. Please configure GEMINI_API_KEY in .env."}
 
         prompt = f"""
         You are an expert QA Automation Engineer.
@@ -45,37 +44,16 @@ class AITestGenerator:
         """
 
         try:
-            response = self.client.chat.completions.create(
-                model="gpt-4o-mini",
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0.2
+            response = self.client.models.generate_content(
+                model="gemini-3.8-flash",
+                contents=prompt,
             )
+            raw_result = response.text.strip()
             
-            raw_result = response.choices[0].message.content.strip()
-            
-            # Clean markdown code blocks if present
-            if raw_result.startswith("```json"):
+            if raw_result.startswith("```"):
                 raw_result = raw_result.replace("```json", "").replace("```", "").strip()
 
             return json.loads(raw_result)
 
         except Exception as e:
             return {"error": f"Failed to generate test cases: {str(e)}"}
-
-# Test module execution locally
-if __name__ == "__main__":
-    req_file_path = os.path.join("data", "sample_requirements.txt")
-    
-    if os.path.exists(req_file_path):
-        with open(req_file_path, "r") as f:
-            sample_req = f.read()
-
-        generator = AITestGenerator()
-        print("Generating test cases using AI...")
-        result = generator.generate_test_cases(sample_req)
-        print("\n--- GENERATED TEST SUITE ---")
-        print(json.dumps(result, indent=2))
-    else:
-        print(f"Sample requirements file not found at: {req_file_path}")
-
-       

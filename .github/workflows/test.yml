@@ -1,0 +1,46 @@
+name: AI Smart Testing CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  run-self-healing-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          playwright install chromium --with-deps
+
+      - name: Run Self-Healing Test Suite
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python -c "
+          from playwright.sync_api import sync_playwright
+          from modules.self_healing import SelfHealingDriver
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              page = browser.new_page()
+              page.goto('https://practicetestautomation.com/practice-test-login/')
+              driver = SelfHealingDriver(page)
+              driver.fill('input#username', 'student', fallbacks=[\"input[name='username']\"])
+              driver.fill('input#password', 'Password123', fallbacks=[\"input[name='password']\"])
+              driver.click('button#submit-broken', fallbacks=['button#submit', \"text='Submit'\"])
+              print('Healing Logs:', driver.healing_logs)
+              browser.close()
+          "
